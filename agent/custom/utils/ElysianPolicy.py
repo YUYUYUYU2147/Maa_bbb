@@ -100,14 +100,15 @@ def score_signet(text, state):
     profile = CHARACTER_PROFILES[state.role]["variants"][state.variant]
     required = profile["requires_signet"]
     if required in text:
-        return -1000 if state.has(required) else 2100
+        return -1000 if state.has(required) else 2200
+    # 核心刻印（如 鏖灭核心 / 浮生核心）必须优先开出来：高于普通专属与普通刻印。
+    for i, name in enumerate(profile["signet_plan"]["cores"]):
+        if name in text: return -1000 if state.has(name) else 2100-i*20
     for i, pattern in enumerate(state.exclusive_priority):
         if re.search(pattern, text):
             return -1000 if state.has(normalize(text)) else 2050-i*10
     for i, name in enumerate(profile["signet_plan"]["exclusive"]):
         if name in text: return -1000 if state.has(name) else 2000-i*100
-    for name in profile["signet_plan"]["cores"]:
-        if name in text: return 1500
     if any(n in text for n in ("风致", "霆袭")): return -100
     if ("物理" in text and "元素" not in text) or "冰冻" in text or "火焰" in text: return -200
     if re.search("受到的.*伤害.*(低|降低|减少)", text) and "敌人" not in text and "造成" not in text:

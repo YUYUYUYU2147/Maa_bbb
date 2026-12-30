@@ -1125,7 +1125,37 @@ class ElysianRun(CustomAction):
             return self.click_text("^出击$", [1050, 230, 230, 260], 1)
         return False
 
+    def shop_upgrade_only(self):
+        """16 层商店：只升级刻印等级，不购买新刻印。"""
+        self.phase("商店升级", "16 层商店只升级刻印，不购买新刻印")
+        self.progress_at = time.monotonic()
+        if self.find("^升级刻印$", [0, 60, 220, 140]):
+            self.click_text("^升级刻印$", [0, 60, 220, 140], 0.8)
+            self.read()
+        # 升级页：尝试点「升级」按钮若干次（找不到就结束离开）
+        for _ in range(6):
+            btn = self.find("^升级$", [200, 80, 1080, 640]) or self.find(
+                "升级", [600, 500, 680, 220]
+            )
+            if not btn:
+                break
+            x, y, w, h = btn["box"]
+            self.click(x + w / 2, y + h / 2, 0.8)
+            self.read()
+        self.shop_done = True
+        self.shop_passing = True
+        self.shop_steps = 0
+        self.shop_miss = 0
+        self.target = None
+        self.state.target = ""
+        self.turns = self.nav_steps = 0
+        self.phase("离开商店", "升级结束，绕开摊位前往出口")
+        self.click_text("返回$", [0, 0, 210, 90], 0.8)
+
     def shop(self):
+        if self.state.floor == 16:
+            self.shop_upgrade_only()
+            return
         if not self.state.shop_enabled:
             self.shop_done = True
             self.shop_exit_steps = 2
@@ -1426,7 +1456,12 @@ class ElysianRun(CustomAction):
                     "battle": self.state.floor,
                 }
             )
-            self.combat.run(self.context, self.combat_args)
+            # 连续跑几轮出招（每轮是 steps 的一步，例如符华 8 次普攻 ≈ 2 秒），
+            # 避免每轮都回到这里做 OCR/一串识别导致 2~3 秒的停顿。
+            for _ in range(3):
+                ok = self.combat.run(self.context, self.combat_args)
+                if not ok or self.stopped():
+                    break
             return
         # 关卡 HUD 存在但不在战斗（减负层待命、刚选完刻印）：
         # 先做一次角色/刻印校验（暂停菜单），确认无误再去寻路，避免带错配置跑图。
