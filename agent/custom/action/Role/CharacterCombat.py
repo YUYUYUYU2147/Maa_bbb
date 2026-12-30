@@ -28,6 +28,9 @@ class CharacterCombat(CustomAction):
         self.movement_at = {}
         self.movement_index = {}
         self.branch_at = {}
+        self.step_index = {}
+        self.once_keys = {}          # 本场只执行一次的动作记录的 key
+        self.conditional_at = {}     # 带条件动作的最近执行时间
         self.holding = False
         self.hold_key = None
         self.hold_release = True
@@ -100,8 +103,25 @@ class CharacterCombat(CustomAction):
             print("CharacterCombat: 角色/变体/核心刻印未确认，停止输入", flush=True)
             return False
         key = (argv.task_detail.task_id, role, variant)
-        actions = list(profile["cycle"])
+        actions = self._next_cycle(context, key, profile)
         now = time.monotonic()
+        # 可选的按条件触发的动作（例如能量够时放大招、检测到标记时先分支）：
+        # 由 characters 配置里的 conditional 列表描述，条件未满足时不插入，
+        # 不依赖角色硬编码；interval 控制最短间隔，once 表示每场仅一次。
+        for entry in profile.get("conditional", []):
+            name = entry.get("action")
+            if not name or (entry.get("once") and self._once_done(key, name)):
+                continue
+            interval = float(entry.get("interval_s", 0))
+            if interval and now - self.conditional_at.get((key, name), -1e9) < interval:
+                continue
+            if not self._condition_met(context, entry.get("condition", {})):
+                continue
+            actions.insert(0, name)
+            self.conditional_at[(key, name)] = now
+            if entry.get("once"):
+                self.once_keys[(key, name)] = True
+            break
         if profile.get("ultimate") and now - self.ultimate_at.get(key, -1000) >= profile.get("ultimate_interval_s", 15):
             actions.insert(0, "ultimate")
         if profile.get("star_ring") and now - self.star_ring_at.get(key, -1000) >= profile.get("star_ring_interval_s", 18):
@@ -123,7 +143,10 @@ class CharacterCombat(CustomAction):
             actions = list(profile["opening"]) + actions
         if profile.get("hold_attack"):
             # 全程按住普攻：按住期间不再点攻击；其他动作走不同按钮，与按住互不冲突。
-            actions = [a for a in actions if a != "attack"]
+            actions = [
+                a for a in actions
+                if (a.get("action") if isinstance(a, dict) else a) != "attack"
+            ]
             if self.hold_key is not None and self.hold_key != key:
                 # 上一场没松开（异常退出等）先补一次松开，避免按键残留。
                 self._release_attack(context)
@@ -175,6 +198,13 @@ class CharacterCombat(CustomAction):
         for action in actions:
             if context.tasker.stopping:
                 return False
+            # 动作项可以是字符串，也可以是 steps 给出的 dict（带本步每步间隔/按住时长）。
+            step = action if isinstance(action, dict) else {}
+            interval_ms = float(step.get("interval_ms", profile["interval_ms"]))
+            if not isinstance(action, str):
+                action = step.get("action")
+                if not action:
+                    continue
             if not desktop:
                 # 安卓端保持原逻辑：每个动作前都确认战斗状态，及时收手。
                 image = context.tasker.controller.post_screencap().wait().get()
@@ -198,18 +228,18 @@ class CharacterCombat(CustomAction):
                     return False
                 self.movement_at[key] = time.monotonic()
                 print(f"CharacterCombat: {role}/{variant} movement", flush=True)
-                deadline = time.monotonic() + profile["interval_ms"] / 1000
+                deadline = time.monotonic() + interval_ms / 1000
                 while time.monotonic() < deadline:
                     if context.tasker.stopping:
                         return False
                     time.sleep(0.02)
                 continue
             if action == "branch":
-                if not self._hold_attack(context, profile):
+                if not self._hold_attack(context, profile, step.get("hold_ms")):
                     return False
                 self.branch_at[key] = time.monotonic()
                 print(f"CharacterCombat: {role}/{variant} branch", flush=True)
-                deadline = time.monotonic() + profile["interval_ms"] / 1000
+                deadline = time.monotonic() + interval_ms / 1000
                 while time.monotonic() < deadline:
                     if context.tasker.stopping:
                         return False
@@ -218,9 +248,15 @@ class CharacterCombat(CustomAction):
             # 战后仍有生命条，但武器位已变成刷新门按钮，必须单独拒绝。
             node = self._input_node(context, action)
             if node == TOUCH_NODE:
+                # 触摸坐标优先取道具表里的本步覆盖 / 角色默认 touch_actions。
+                point = step.get("touch") or profile.get("touch_actions", {}).get(action) \
+                    or MUMU_TOUCH_ACTIONS.get(action)
+                if not point:
+                    print(f"CharacterCombat: 未知动作 {action} 没有触摸坐标", flush=True)
+                    continue
                 result = context.run_action(node, pipeline_override={
                     node: {"action": {"type": "Click", "param": {
-                        "target": [*MUMU_TOUCH_ACTIONS[action], 1, 1]
+                        "target": [*point, 1, 1]
                     }}}
                 })
             else:
@@ -238,13 +274,92 @@ class CharacterCombat(CustomAction):
                 self.dodge_at[key] = time.monotonic()
             elif action == "target_lock":
                 self.target_lock_at[key] = time.monotonic()
-            deadline = time.monotonic() + profile["interval_ms"] / 1000
+            deadline = time.monotonic() + interval_ms / 1000
             while time.monotonic() < deadline:
                 if context.tasker.stopping:
                     return False
                 time.sleep(0.02)
         self.hold_release = False  # 动作跑完、战斗仍在：保持按住
         return True
+
+    def _next_cycle(self, context, key, profile):
+        """按 profile 生成一轮待执行动作。
+
+        默认直接展开 cycle；若 profile 提供 steps（对象列表：
+        {"action": ..., "repeat": n, "interval_ms": n, "hold_ms": n, "wait_ms": n}），
+        则通过 step_index 逐项推进，每轮只取一项并展开 repeat 次，用于需要
+        精确控制按住时间/间隔的连招（如符华的普攻→分支→武器技循环）。
+        """
+        cycle = list(profile.get("cycle", []))
+        steps = profile.get("steps")
+        if not steps:
+            self.step_index.pop(key, None)
+            return cycle
+        index = self.step_index.get(key, 0) % len(steps)
+        step = steps[index]
+        action = step.get("action")
+        if not action:
+            return cycle
+        if step.get("once"):
+            # 只执行一次的步骤（如开局武器技）：验证前先记账，避免失败重复触发。
+            marker = f"step:{index}:{action}"
+            if self._once_done(key, marker):
+                self.step_index[key] = index + 1
+                return self._next_cycle(context, key, profile)
+            self.once_keys[(key, marker)] = True
+        self.step_index[key] = index + 1
+        repeat = max(1, int(step.get("repeat", 1)))
+        item = dict(step) if any(
+            k in step for k in ("interval_ms", "hold_ms", "touch")
+        ) else action
+        return [item] * repeat
+
+    def _once_done(self, key, name):
+        return bool(self.once_keys.get((key, name)))
+
+    def _condition_met(self, context, condition):
+        """按配置判断条件：ocr 命中文本 / 节点命中 / 能量阈值。
+
+        条件均为可选：condition={"node": "节点名"} 直接跑识别；
+        condition={"expected": "正则", "roi": [...]} 用 OCR 判断；
+        condition={"energy": {"node": ..., "min": 1.0}} 判断能量比。
+        无法判断时返回 False，避免误放关键技能。
+        """
+        if not isinstance(condition, dict) or not condition:
+            return False
+        try:
+            if condition.get("node"):
+                result = context.run_recognition(condition["node"], self._frame(context))
+                return bool(result and result.hit)
+            if condition.get("expected"):
+                result = context.run_recognition(
+                    "乐土自动-OCR", self._frame(context),
+                    pipeline_override={"乐土自动-OCR": {"recognition": {
+                        "type": "OCR", "param": {
+                            "roi": list(condition.get("roi", [0, 0, 1280, 720])),
+                            "expected": [condition["expected"]],
+                        }}}},
+                )
+                return bool(result and result.hit)
+            energy = condition.get("energy")
+            if isinstance(energy, dict) and energy.get("node"):
+                result = context.run_recognition(energy["node"], self._frame(context))
+                if result and result.hit and getattr(result, "best_result", None):
+                    text = getattr(result.best_result, "text", "")
+                    values = re.findall(r"(\d+)\s*/\s*(\d+)", text)
+                    if values:
+                        current, maximum = map(int, values[-1])
+                        return maximum > 0 and current / maximum >= float(energy.get("min", 1.0))
+                    number = re.findall(r"\d+", text)
+                    if number:
+                        # 单数字节点（如 技能_必杀能量 的 OCR 值）按阈值判断。
+                        return int(number[-1]) >= int(energy.get("single_value", 0))
+        except Exception as exc:
+            print(f"CharacterCombat: 条件检查失败 {condition}: {exc}", flush=True)
+        return False
+
+    def _frame(self, context):
+        return context.tasker.controller.post_screencap().wait().get()
 
     def _input_node(self, context, action):
         """返回该动作要执行的节点名：桌面端用键码节点，缺失时回退触摸点击。"""
@@ -314,18 +429,22 @@ class CharacterCombat(CustomAction):
         finally:
             DesktopInput.release(context, held)
 
-    def _hold_attack(self, context, profile):
-        """长按攻击：桌面端用 LongPressKey 节点，安卓端用触摸按下-抬起。"""
+    def _hold_attack(self, context, profile, hold_ms=None):
+        """长按攻击：桌面端用长按节点，安卓端用触摸按下-抬起。"""
         node = self._input_node(context, "branch")
+        duration = int(hold_ms or profile.get("branch_hold_ms", 520))
         if node != TOUCH_NODE:
-            result = context.run_action(node)
+            override = None
+            if hold_ms is not None:
+                override = {node: {"action": {"param": {"duration": duration}}}}
+            result = context.run_action(node, pipeline_override=override)
             return bool(result and result.success)
         controller = context.tasker.controller
         x, y = MUMU_TOUCH_ACTIONS["attack"]
         try:
             if not controller.post_touch_down(x, y).wait().succeeded:
                 return False
-            time.sleep(float(profile.get("branch_hold_ms", 520)) / 1000.0)
+            time.sleep(duration / 1000.0)
             return controller.post_touch_up().wait().succeeded
         except Exception as exc:
             print(f"CharacterCombat branch stopped: {type(exc).__name__}: {exc}", flush=True)
