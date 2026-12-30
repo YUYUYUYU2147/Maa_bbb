@@ -773,19 +773,25 @@ class ElysianRun(CustomAction):
                     self.shop_miss = 0
                     self.target = None
                     self.state.target = ""
+                if self.shop_steps < SHOP_PASS_STEPS:
+                    self.shop_steps += 1
+                    if not shop_prompt:
+                        self.shop_miss += 1
+                    else:
+                        self.shop_miss = 0
+                    self.phase(
+                        "穿过商店",
+                        f"紧贴商店继续向前，直到离开交互范围（{self.shop_steps}/{SHOP_PASS_STEPS}）",
+                    )
+                    self.motion.walk(self.context, 0, 0.5, dy=-76)
+                    self.nav_steps += 1
+                    return
                 if shop_prompt:
                     self.shop_miss = 0
-                    if self.shop_steps >= SHOP_PASS_STEPS:
-                        self.shop_passing = False
-                    else:
-                        self.shop_steps += 1
-                        self.phase(
-                            "穿过商店",
-                            f"紧贴商店继续向前，直到离开交互范围（{self.shop_steps}/{SHOP_PASS_STEPS}）",
-                        )
-                        self.motion.walk(self.context, 0, 0.5, dy=-76)
-                        self.nav_steps += 1
-                        return
+                    self.shop_steps += 1
+                    self.motion.walk(self.context, 0, 0.5, dy=-76)
+                    self.nav_steps += 1
+                    return
                 else:
                     self.shop_miss += 1
                     if self.shop_miss < 8:
@@ -1160,7 +1166,10 @@ class ElysianRun(CustomAction):
             self.shop_scrolls += 1
             return
         self.shop_done = True
-        self.shop_exit_steps = 2
+        # 与层13 的「穿过商店」一致：离开摊位后继续向前穿过商店去找下一层的门
+        self.shop_passing = True
+        self.shop_steps = 0
+        self.shop_miss = 0
         self.target = None
         self.state.target = ""
         self.turns = self.nav_steps = 0
