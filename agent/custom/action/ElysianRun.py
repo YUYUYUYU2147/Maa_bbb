@@ -963,13 +963,25 @@ class ElysianRun(CustomAction):
             return False
         if self.stopped():
             return True
-        paused = all(word in self.text for word in ("战况报告", "状态列表", "往世乐土"))
+        # 暂停菜单有多个子页（战况报告 / 往世乐土 / 系统设置…）：「状态列表」与
+        # 「往世乐土」任一子页同时出现即认为是暂停菜单，“继续战斗”可能只在
+        # 战况报告页出现。
+        paused = ("状态列表" in self.text and "往世乐土" in self.text) or all(
+            word in self.text for word in ("战况报告", "状态列表", "往世乐土")
+        )
         elapsed = time.monotonic() - self.gate_recovery_at
         if self.gate_recovery_phase == "pause":
             if paused and self.click_text("^继续战斗$", [800, 570, 480, 150], 0.6):
                 self.gate_recovery_phase = "resume"
                 self.gate_recovery_at = time.monotonic()
                 self.phase("继续战斗恢复交互", "等待返回关卡，重新识别前往")
+                return True
+            # 暂停菜单可能停在“往世乐土/关卡效果”子页，那里没有“继续战斗”按钮：
+            # 先切回“战况报告”页，再点继续战斗。
+            if paused and self.find("^往世乐土$", [0, 60, 220, 140]):
+                self.click_text("^战况报告$", [0, 120, 220, 140], 0.5)
+                if elapsed >= GATE_PAUSE_WAIT_S:
+                    raise RunHalt("门前恢复未能打开暂停或识别继续战斗，现场已保存")
                 return True
             if elapsed >= GATE_PAUSE_WAIT_S:
                 raise RunHalt("门前恢复未能打开暂停或识别继续战斗，现场已保存")

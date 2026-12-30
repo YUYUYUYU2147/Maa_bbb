@@ -124,13 +124,16 @@ class CharacterCombat(CustomAction):
             if entry.get("once"):
                 self.once_keys[(key, name)] = True
             break
-        if profile.get("ultimate") and now - self.ultimate_at.get(key, -1000) >= profile.get("ultimate_interval_s", 15):
+        # 必杀释放：按周期尝试（能量不足时按键无效）。首次不立即触发，
+        # 避免开局大招动画把随后的武器技按键吞掉；第一次在间隔到期后才按。
+        if profile.get("ultimate") and now - self.ultimate_at.get(key, -1e9) >= profile.get("ultimate_interval_s", 15):
             actions.insert(0, "ultimate")
-        # 兜底：即使条件识别节点失效（如 PC/模拟器 ROI 不同），也按配置周期
-        # 尝试释放必杀；能量不足时按键无效，不会误消耗资源。
         fallback = profile.get("ultimate_fallback_interval_s")
-        if fallback and now - self.ultimate_at.get(key, -1000) >= float(fallback):
-            if "ultimate" not in actions:
+        if fallback:
+            # 首次以本场战斗开始时间为起点，之后以最近一次释放时间为起点。
+            started = self.conditional_at.setdefault((key, "battle_start"), now)
+            last = self.ultimate_at.get(key, started)
+            if now - last >= float(fallback) and "ultimate" not in actions:
                 actions.insert(0, "ultimate")
         if profile.get("star_ring") and now - self.star_ring_at.get(key, -1000) >= profile.get("star_ring_interval_s", 18):
             actions.insert(0, "star_ring")
@@ -309,12 +312,22 @@ class CharacterCombat(CustomAction):
         if not action:
             return cycle
         if step.get("once"):
-            # 只执行一次的步骤（如开局武器技）：验证前先记账，避免失败重复触发。
+            # 只执行一次（或每 every_s 秒重试一次）的步骤：如开局武器技。
+            # every_s 存在时，若距上次执行已超过该秒数则重试，
+            # 防止开局按键被入场动画吞掉后整层都不再按武器。
             marker = f"step:{index}:{action}"
-            if self._once_done(key, marker):
-                self.step_index[key] = index + 1
-                return self._next_cycle(context, key, profile)
-            self.once_keys[(key, marker)] = True
+            every = step.get("every_s")
+            if every:
+                last = self.conditional_at.get((key, marker), None)
+                if last is not None and time.monotonic() - last < float(every):
+                    self.step_index[key] = index + 1
+                    return self._next_cycle(context, key, profile)
+                self.conditional_at[(key, marker)] = time.monotonic()
+            else:
+                if self._once_done(key, marker):
+                    self.step_index[key] = index + 1
+                    return self._next_cycle(context, key, profile)
+                self.once_keys[(key, marker)] = True
         self.step_index[key] = index + 1
         repeat = max(1, int(step.get("repeat", 1)))
         item = dict(step) if any(
