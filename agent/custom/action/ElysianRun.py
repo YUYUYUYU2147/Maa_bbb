@@ -660,15 +660,18 @@ class ElysianRun(CustomAction):
             for gate in detected_gates
             if GATE_NAMES.get(gate.get("cls_index")) not in self.state.disabled_families
         ]
+        # 模型把商店标成 10(shangdian) 或 13(shangdian_open)，两者都是商店。
         merchant = next(
             (
                 r
                 for r in gates
-                if r.get("cls_index") == 13 and r.get("score", 0) >= 0.55
+                if r.get("cls_index") in (10, 13) and r.get("score", 0) >= 0.55
             ),
             None,
         )
-        shop_prompt = self.find("商店", [690, 250, 300, 95])
+        # PC/PC纯键盘「商店」提示出现的位置不总在旧 ROI 内，放宽搜索范围；
+        # 用 ^商店$ 防止匹配到别的含“商店”的长文本。
+        shop_prompt = self.find("^商店$", [600, 200, 560, 260]) or self.find("商店", [690, 250, 300, 95])
         if merchant and self.state.shop_enabled and not self.shop_done and shop_prompt:
             self.phase("打开商店", "查看本局银币可购买的刻印")
             self.click(830, 286, 0.8)
@@ -732,10 +735,25 @@ class ElysianRun(CustomAction):
             self.stop_event.wait(0.65)
         else:
             self.lost_frames += 1
-            if self.target and self.target["box"][2] >= 100 and self.lost_frames == 1:
+            # 商店不是“前往”门：模型框在远处可能很宽，目标消失时不能后退，
+            # 否则永远走不到能出「商店」提示的距离；商店目标改为继续向前小步。
+            is_shop_target = self.state.target == "商店" or (
+                self.target
+                and GATE_NAMES.get(self.target.get("cls_index")) == "商店"
+            )
+            if (
+                self.target
+                and self.target["box"][2] >= 100
+                and self.lost_frames == 1
+                and not is_shop_target
+            ):
                 # 已贴近的门突然消失，可能越过交互范围；禁止继续前冲。
                 self.phase("复核近门位置", "近门目标消失，短步后退后重新观察")
                 self.motion.walk(self.context, 0, 0.25, dy=76)
+                return
+            if is_shop_target and self.lost_frames <= 3:
+                self.phase("靠近商店", "商店目标暂时丢失，向前小步再观察")
+                self.motion.walk(self.context, 0, 0.35, dy=-76)
                 return
             frames = [
                 r
