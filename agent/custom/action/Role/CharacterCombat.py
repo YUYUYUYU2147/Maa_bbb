@@ -102,7 +102,9 @@ class CharacterCombat(CustomAction):
         if not profile or params.get("confirmed_signet") != profile["requires_signet"]:
             print("CharacterCombat: 角色/变体/核心刻印未确认，停止输入", flush=True)
             return False
-        key = (argv.task_detail.task_id, role, variant)
+        # battle 为当前楼层（ElysianRun 传入），让 once/step 记账按每层战斗重置。
+        battle = params.get("battle", "")
+        key = (argv.task_detail.task_id, role, variant, battle)
         actions = self._next_cycle(context, key, profile)
         now = time.monotonic()
         # 可选的按条件触发的动作（例如能量够时放大招、检测到标记时先分支）：

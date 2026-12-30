@@ -1377,6 +1377,16 @@ class ElysianRun(CustomAction):
             if time.monotonic() - getattr(self, "combat_capture_at", 0) >= 8:
                 self.save(True)
                 self.combat_capture_at = time.monotonic()
+            # 战斗参数带上当前层数，CharacterCombat 以 (层数) 作为本场战斗身份，
+            # 使 once 步骤（如符华开局武器技）在每层重新触发。
+            self.combat_args.custom_action_param = json.dumps(
+                {
+                    "character": self.state.role,
+                    "variant": self.state.variant,
+                    "confirmed_signet": self.required_signet(),
+                    "battle": self.state.floor,
+                }
+            )
             self.combat.run(self.context, self.combat_args)
             return
         # 关卡 HUD 存在但不在战斗（减负层待命、刚选完刻印）：
@@ -1516,6 +1526,7 @@ class ElysianRun(CustomAction):
                     "character": self.state.role,
                     "variant": self.state.variant,
                     "confirmed_signet": self.required_signet(),
+                    "battle": self.state.floor,
                 }
             ),
         )

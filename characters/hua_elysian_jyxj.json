@@ -36,31 +36,7 @@
     "movement": false,
     "branch": false,
     "hold_attack": false,
-    "conditional": [
-      {
-        "action": "ultimate",
-        "interval_s": 3.0,
-        "condition": {
-          "expected": "^100$",
-          "roi": [
-            1130,
-            440,
-            80,
-            40
-          ]
-        }
-      },
-      {
-        "action": "ultimate",
-        "interval_s": 3.0,
-        "condition": {
-          "energy": {
-            "node": "技能_能量条",
-            "min": 1.0
-          }
-        }
-      }
-    ],
+    "conditional": [],
     "signet_plan": {
       "exclusive": [
         "极诣",
@@ -90,7 +66,8 @@
       ]
     },
     "source": "https://www.miyoushe.com/ys/article/71171372",
-    "ultimate_fallback_interval_s": 12
+    "ultimate_fallback_interval_s": 1.5,
+    "ultimate_interval_s": 3
   },
   "touch_actions": {
     "attack": [
