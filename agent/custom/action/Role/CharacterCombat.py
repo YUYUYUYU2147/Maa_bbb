@@ -331,6 +331,22 @@ class CharacterCombat(CustomAction):
             if condition.get("node"):
                 result = context.run_recognition(condition["node"], self._frame(context))
                 return bool(result and result.hit)
+            if condition.get("template"):
+                # 模板匹配条件（如「可开大」图标）：roi 缺省全屏，threshold 缺省 0.7。
+                templates = condition["template"]
+                if isinstance(templates, str):
+                    templates = [templates]
+                result = context.run_recognition(
+                    "乐土自动-OCR", self._frame(context),
+                    pipeline_override={"乐土自动-OCR": {"recognition": {
+                        "type": "TemplateMatch", "param": {
+                            "roi": list(condition.get("roi", [0, 0, 1280, 720])),
+                            "template": list(templates),
+                            "threshold": float(condition.get("threshold", 0.7)),
+                            "green_mask": bool(condition.get("green_mask", False)),
+                        }}}},
+                )
+                return bool(result and result.hit)
             if condition.get("expected"):
                 result = context.run_recognition(
                     "乐土自动-OCR", self._frame(context),

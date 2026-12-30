@@ -16,8 +16,8 @@
     "steps": [
       {
         "action": "weapon",
-        "repeat": 1,
-        "interval_ms": 200,
+        "repeat": 2,
+        "interval_ms": 260,
         "once": true
       },
       {
@@ -39,7 +39,25 @@
     "conditional": [
       {
         "action": "ultimate",
-        "interval_s": 6.0,
+        "interval_s": 4.0,
+        "condition": {
+          "template": [
+            "战斗相关/乐土/崩落华/崩落华-可开大.png",
+            "战斗相关/乐土/崩落华/崩落华-可开大_星之环.png"
+          ],
+          "roi": [
+            1156,
+            505,
+            101,
+            101
+          ],
+          "threshold": 0.75,
+          "green_mask": true
+        }
+      },
+      {
+        "action": "ultimate",
+        "interval_s": 4.0,
         "condition": {
           "energy": {
             "node": "技能_能量条",
