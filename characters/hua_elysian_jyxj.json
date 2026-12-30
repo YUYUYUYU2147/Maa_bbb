@@ -18,8 +18,7 @@
         "action": "weapon",
         "repeat": 2,
         "interval_ms": 260,
-        "once": true,
-        "every_s": 8
+        "once": true
       },
       {
         "action": "attack",
@@ -67,7 +66,7 @@
       ]
     },
     "source": "https://www.miyoushe.com/ys/article/71171372",
-    "ultimate_fallback_interval_s": 2.0,
+    "ultimate_fallback_interval_s": 10.0,
     "ultimate_interval_s": 3
   },
   "touch_actions": {
