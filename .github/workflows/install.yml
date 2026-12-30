@@ -2,7 +2,7 @@ name: install
 
 # 依赖版本号：留空使用最新版，或指定如 "v4.6.0"
 env:
-  MFWCFA_VERSION: ""   # overflow65537/MFW-PyQt6 版本
+  MFWCFA_VERSION: "v4.10.9-mfw"   # 使用 YUYUYUYU2147/MFW-PyQt6 的定制构建（含 OneBot 合并转发 + 运行时长通知）
   MAAFRAMEWORK_VERSION: ""   # MaaXYZ/MaaFramework 版本（install.py 需要 bin + share/MaaAgentBinary）
 
 on:
@@ -159,21 +159,6 @@ jobs:
           - os: win
             arch: x86_64
             runs-on: windows-latest
-          - os: win
-            arch: aarch64
-            runs-on: windows-11-arm
-          - os: macos
-            arch: x86_64
-            runs-on: macos-15-intel
-          - os: macos
-            arch: aarch64
-            runs-on: macos-latest
-          - os: linux
-            arch: x86_64
-            runs-on: ubuntu-latest
-          - os: linux
-            arch: aarch64
-            runs-on: ubuntu-24.04-arm
       fail-fast: false
     runs-on: ${{ matrix.runs-on }}
 
@@ -224,7 +209,7 @@ jobs:
         id: download_mfwcfa
         uses: robinraju/release-downloader@v1.13
         with:
-          repository: overflow65537/MFW-PyQt6
+          repository: YUYUYUYU2147/MFW-PyQt6
           fileName: "MFW*-${{ matrix.os }}-${{ matrix.arch }}*"
           tag: ${{ env.MFWCFA_VERSION }}
           latest: ${{ env.MFWCFA_VERSION == '' }}
@@ -322,6 +307,7 @@ jobs:
           path: "install"
 
   android:
+    if: false   # 自定义发布只出 Windows 包；Android 构建需签名 secrets，跳过
     needs: [meta]
     runs-on: ubuntu-latest
     name: Build Android APK
@@ -551,7 +537,6 @@ jobs:
     needs:
       - meta
       - install
-      - android
       - changelog
 #      - download-python-embed
     runs-on: ubuntu-latest
