@@ -124,6 +124,12 @@ class CharacterCombat(CustomAction):
             break
         if profile.get("ultimate") and now - self.ultimate_at.get(key, -1000) >= profile.get("ultimate_interval_s", 15):
             actions.insert(0, "ultimate")
+        # 兜底：即使条件识别节点失效（如 PC/模拟器 ROI 不同），也按配置周期
+        # 尝试释放必杀；能量不足时按键无效，不会误消耗资源。
+        fallback = profile.get("ultimate_fallback_interval_s")
+        if fallback and now - self.ultimate_at.get(key, -1000) >= float(fallback):
+            if "ultimate" not in actions:
+                actions.insert(0, "ultimate")
         if profile.get("star_ring") and now - self.star_ring_at.get(key, -1000) >= profile.get("star_ring_interval_s", 18):
             actions.insert(0, "star_ring")
         if profile.get("dodge") and now - self.dodge_at.get(key, -1000) >= profile.get("dodge_interval_s", 2.2):

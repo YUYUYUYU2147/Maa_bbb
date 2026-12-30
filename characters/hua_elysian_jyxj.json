@@ -39,25 +39,20 @@
     "conditional": [
       {
         "action": "ultimate",
-        "interval_s": 4.0,
+        "interval_s": 3.0,
         "condition": {
-          "template": [
-            "战斗相关/乐土/崩落华/崩落华-可开大.png",
-            "战斗相关/乐土/崩落华/崩落华-可开大_星之环.png"
-          ],
+          "expected": "^100$",
           "roi": [
-            1156,
-            505,
-            101,
-            101
-          ],
-          "threshold": 0.75,
-          "green_mask": true
+            1130,
+            440,
+            80,
+            40
+          ]
         }
       },
       {
         "action": "ultimate",
-        "interval_s": 4.0,
+        "interval_s": 3.0,
         "condition": {
           "energy": {
             "node": "技能_能量条",
@@ -94,7 +89,8 @@
         "救世"
       ]
     },
-    "source": "https://www.miyoushe.com/ys/article/71171372"
+    "source": "https://www.miyoushe.com/ys/article/71171372",
+    "ultimate_fallback_interval_s": 12
   },
   "touch_actions": {
     "attack": [
