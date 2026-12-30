@@ -1,0 +1,316 @@
+diff --git a/app/common/config.py b/app/common/config.py
+index 823f298..b85e218 100644
+--- a/app/common/config.py
++++ b/app/common/config.py
+@@ -269,6 +269,10 @@ class Config(QConfig):
+     Notice_OneBot_token = ConfigItem("Notice", "OneBot_token", "")
+     Notice_OneBot_target_type = ConfigItem("Notice", "OneBot_target_type", "private")
+     Notice_OneBot_target_id = ConfigItem("Notice", "OneBot_target_id", "")
++    # 超长通知改走合并转发（分节点），避免一条消息太长被截断/刷屏
++    Notice_OneBot_merge_forward = ConfigItem(
++        "Notice", "OneBot_merge_forward", False, BoolValidator()
++    )
+ 
+     when_start_up = ConfigItem("Notice", "when_start_up", False)
+     # 通知时机配置，分别控制不同场景下的通知发送
+diff --git a/app/i18n/i18n.ja_JP.ts b/app/i18n/i18n.ja_JP.ts
+index f0da8b9..28370f5 100644
+--- a/app/i18n/i18n.ja_JP.ts
++++ b/app/i18n/i18n.ja_JP.ts
+@@ -6828,6 +6828,11 @@ You can copy the detailed stack trace below and report it to the developer.</sou
+             <source>OneBot Status:</source>
+             <translation>OneBot ステータス：</translation>
+         </message>
++        <message>
++            <location filename="../view/setting_interface/widget/notice_type.py" line="645" />
++            <source>Merge Forward:</source>
++            <translation>まとめて転送：</translation>
++        </message>
+         <message>
+             <location filename="../view/setting_interface/widget/notice_type.py" line="645" />
+             <source>Private</source>
+diff --git a/app/i18n/i18n.zh_CN.ts b/app/i18n/i18n.zh_CN.ts
+index e880ed9..d729be9 100644
+--- a/app/i18n/i18n.zh_CN.ts
++++ b/app/i18n/i18n.zh_CN.ts
+@@ -7283,6 +7283,11 @@ You can copy the detailed stack trace below and report it to the developer.</sou
+             <source>OneBot Status:</source>
+             <translation>OneBot 状态：</translation>
+         </message>
++        <message>
++            <location filename="../view/setting_interface/widget/notice_type.py" line="645" />
++            <source>Merge Forward:</source>
++            <translation>合并转发：</translation>
++        </message>
+         <message>
+             <location filename="../view/setting_interface/widget/notice_type.py" line="645" />
+             <source>Private</source>
+diff --git a/app/i18n/i18n.zh_TW.ts b/app/i18n/i18n.zh_TW.ts
+index 28c9e91..958e001 100644
+--- a/app/i18n/i18n.zh_TW.ts
++++ b/app/i18n/i18n.zh_TW.ts
+@@ -6828,6 +6828,11 @@ You can copy the detailed stack trace below and report it to the developer.</sou
+             <source>OneBot Status:</source>
+             <translation>OneBot 狀態：</translation>
+         </message>
++        <message>
++            <location filename="../view/setting_interface/widget/notice_type.py" line="645" />
++            <source>Merge Forward:</source>
++            <translation>合併轉發：</translation>
++        </message>
+         <message>
+             <location filename="../view/setting_interface/widget/notice_type.py" line="645" />
+             <source>Private</source>
+diff --git a/app/utils/notice.py b/app/utils/notice.py
+index 7081b14..43e0404 100644
+--- a/app/utils/notice.py
++++ b/app/utils/notice.py
+@@ -587,9 +587,94 @@ class Webhook:
+ class OneBot:
+     """OneBot v11 HTTP API（NapCat / LLOneBot / go-cqhttp）。"""
+ 
++    # 合并转发单节点文本上限（保守值，避免单条过长）
++    FORWARD_NODE_CHARS = 1800
++
+     def __init__(self) -> None:
+         self.correct_url = r"^https?://.+"
+ 
++    @staticmethod
++    def _split_text(text: str, limit: int) -> list[str]:
++        """按长度切分文本，超长部分拆成多个节点。"""
++        if len(text) <= limit:
++            return [text]
++        parts: list[str] = []
++        for i in range(0, len(text), limit):
++            parts.append(text[i : i + limit])
++        return parts
++
++    def msg_forward(self, msg_dict: dict) -> list[dict]:
++        """把通知内容拆成合并转发的 node 段。"""
++        title = str(msg_dict.get("title", "") or "").strip()
++        text = str(msg_dict.get("text", "") or "").strip()
++        body = "\n".join(part for part in (title, text) if part)
++        nodes: list[dict] = []
++        for part in self._split_text(body, self.FORWARD_NODE_CHARS):
++            nodes.append(
++                {
++                    "type": "node",
++                    "data": {
++                        "name": "MFW",
++                        "uin": "10000",
++                        "content": [{"type": "text", "data": {"text": part}}],
++                    },
++                }
++            )
++        image_bytes = msg_dict.get("image_bytes")
++        if image_bytes:
++            image_payload = encode_image_payload(image_bytes)
++            nodes.append(
++                {
++                    "type": "node",
++                    "data": {
++                        "name": "MFW",
++                        "uin": "10000",
++                        "content": [
++                            {
++                                "type": "image",
++                                "data": {"file": f"base64://{image_payload.base64_data}"},
++                            }
++                        ],
++                    },
++                }
++            )
++        return nodes
++
++    def build_forward_request(
++        self, msg_dict: dict
++    ) -> tuple[str, dict, dict] | NoticeErrorCode:
++        url = (cfg.get(cfg.Notice_OneBot_url) or "").strip().rstrip("/")
++        if not url:
++            logger.error("OneBot URL为空")
++            return NoticeErrorCode.PARAM_EMPTY
++        if not re.match(self.correct_url, url):
++            logger.error("OneBot URL不正确")
++            return NoticeErrorCode.PARAM_INVALID
++
++        target_id = str(cfg.get(cfg.Notice_OneBot_target_id) or "").strip()
++        if not target_id.isdigit():
++            logger.error("OneBot 目标 ID 无效")
++            return NoticeErrorCode.PARAM_INVALID
++
++        nodes = self.msg_forward(msg_dict)
++        if not nodes:
++            logger.error("OneBot 消息为空")
++            return NoticeErrorCode.PARAM_EMPTY
++
++        target_type = str(cfg.get(cfg.Notice_OneBot_target_type) or "private").strip().lower()
++        if target_type == "group":
++            endpoint = f"{url}/send_group_forward_msg"
++            payload = {"group_id": int(target_id), "messages": nodes}
++        else:
++            endpoint = f"{url}/send_private_forward_msg"
++            payload = {"user_id": int(target_id), "messages": nodes}
++
++        headers = {"Content-Type": "application/json"}
++        token = decode_key("onebot")
++        if token:
++            headers["Authorization"] = f"Bearer {token}"
++        return endpoint, payload, headers
++
+     def msg(self, msg_dict: dict) -> list[dict]:
+         title = str(msg_dict.get("title", "") or "").strip()
+         text = str(msg_dict.get("text", "") or "").strip()
+@@ -642,7 +727,8 @@ class OneBot:
+         return endpoint, payload, headers
+ 
+     def send(self, msg_dict: dict) -> NoticeErrorCode:
+-        request = self.build_request(msg_dict)
++        use_forward = bool(cfg.get(cfg.Notice_OneBot_merge_forward))
++        request = self.build_forward_request(msg_dict) if use_forward else self.build_request(msg_dict)
+         if isinstance(request, NoticeErrorCode):
+             return request
+         endpoint, payload, headers = request
+diff --git a/app/view/setting_interface/widget/notice_type.py b/app/view/setting_interface/widget/notice_type.py
+index 3a05e71..eddb0bd 100644
+--- a/app/view/setting_interface/widget/notice_type.py
++++ b/app/view/setting_interface/widget/notice_type.py
+@@ -629,18 +629,21 @@ class OneBotNoticeType(BaseNoticeType):
+         target_type_title = BodyLabel(self)
+         target_id_title = BodyLabel(self)
+         status_title = BodyLabel(self)
++        merge_title = BodyLabel(self)
+ 
+         self.onebot_url_input = LineEdit(self)
+         self.onebot_token_input = PasswordLineEdit(self)
+         self.onebot_target_type_combo = ComboBox(self)
+         self.onebot_target_id_input = LineEdit(self)
+         self.onebot_status_switch = SwitchButton(self)
++        self.onebot_merge_switch = SwitchButton(self)
+ 
+         url_title.setText(self.tr("OneBot HTTP API URL:"))
+         token_title.setText(self.tr("Access Token (optional):"))
+         target_type_title.setText(self.tr("Target Type:"))
+         target_id_title.setText(self.tr("Target ID:"))
+         status_title.setText(self.tr("OneBot Status:"))
++        merge_title.setText(self.tr("Merge Forward:"))
+ 
+         self.onebot_target_type_combo.addItem(self.tr("Private"), userData="private")
+         self.onebot_target_type_combo.addItem(self.tr("Group"), userData="group")
+@@ -655,6 +658,7 @@ class OneBotNoticeType(BaseNoticeType):
+             self.onebot_target_type_combo.setCurrentIndex(target_index)
+         self.onebot_target_id_input.setText(cfg.get(cfg.Notice_OneBot_target_id))
+         self.onebot_status_switch.setChecked(cfg.get(cfg.Notice_OneBot_status))
++        self.onebot_merge_switch.setChecked(cfg.get(cfg.Notice_OneBot_merge_forward))
+ 
+         col1 = QVBoxLayout()
+         col2 = QVBoxLayout()
+@@ -664,12 +668,14 @@ class OneBotNoticeType(BaseNoticeType):
+         col1.addWidget(target_type_title)
+         col1.addWidget(target_id_title)
+         col1.addWidget(status_title)
++        col1.addWidget(merge_title)
+ 
+         col2.addWidget(self.onebot_url_input)
+         col2.addWidget(self.onebot_token_input)
+         col2.addWidget(self.onebot_target_type_combo)
+         col2.addWidget(self.onebot_target_id_input)
+         col2.addWidget(self.onebot_status_switch)
++        col2.addWidget(self.onebot_merge_switch)
+ 
+         main_layout = QHBoxLayout()
+         main_layout.addLayout(col1)
+@@ -680,6 +686,7 @@ class OneBotNoticeType(BaseNoticeType):
+         self.onebot_token_input.textChanged.connect(self.save_fields)
+         self.onebot_target_type_combo.currentIndexChanged.connect(self.save_fields)
+         self.onebot_target_id_input.textChanged.connect(self.save_fields)
++        self.onebot_merge_switch.checkedChanged.connect(self.save_fields)
+ 
+     def save_fields(self):
+         """保存 OneBot 相关的输入框"""
+@@ -692,6 +699,7 @@ class OneBotNoticeType(BaseNoticeType):
+         cfg.set(cfg.Notice_OneBot_target_type, str(target_type))
+         cfg.set(cfg.Notice_OneBot_target_id, self.onebot_target_id_input.text().strip())
+         cfg.set(cfg.Notice_OneBot_status, self.onebot_status_switch.isChecked())
++        cfg.set(cfg.Notice_OneBot_merge_forward, self.onebot_merge_switch.isChecked())
+ 
+ 
+ class NoticeTimingDialog(MessageBoxBase):
+diff --git a/tests/test_notice_channels.py b/tests/test_notice_channels.py
+index e561c5e..7c1997c 100644
+--- a/tests/test_notice_channels.py
++++ b/tests/test_notice_channels.py
+@@ -152,6 +152,74 @@ class TestNoticeChannels(unittest.TestCase):
+         self.assertEqual(987654, payload["group_id"])
+         self.assertNotIn("user_id", payload)
+ 
++    def test_onebot_forward_splits_long_text_into_nodes(self):
++        from app.common.config import cfg
++
++        message = dict(self.message)
++        message["text"] = "x" * 5000
++        message.pop("image_bytes", None)
++
++        nodes = OneBot().msg_forward(message)
++
++        self.assertEqual(3, len(nodes))
++        for node in nodes:
++            self.assertEqual("node", node["type"])
++            self.assertEqual("text", node["data"]["content"][0]["type"])
++
++        def fake_get(item):
++            if item is cfg.Notice_OneBot_url:
++                return "http://127.0.0.1:5700/"
++            if item is cfg.Notice_OneBot_target_type:
++                return "group"
++            if item is cfg.Notice_OneBot_target_id:
++                return "987654"
++            return ""
++
++        with patch("app.utils.notice.cfg.get", side_effect=fake_get):
++            request = OneBot().build_forward_request(message)
++
++        self.assertNotIsInstance(request, NoticeErrorCode)
++        endpoint, payload, _headers = request
++        self.assertEqual("http://127.0.0.1:5700/send_group_forward_msg", endpoint)
++        self.assertEqual(987654, payload["group_id"])
++        self.assertEqual(3, len(payload["messages"]))
++
++    def test_onebot_send_uses_forward_when_enabled(self):
++        from app.common.config import cfg
++        from app.utils import notice as notice_module
++
++        message = dict(self.message)
++        message.pop("image_bytes", None)
++
++        def fake_get(item):
++            if item is cfg.Notice_OneBot_url:
++                return "http://127.0.0.1:5700/"
++            if item is cfg.Notice_OneBot_target_type:
++                return "private"
++            if item is cfg.Notice_OneBot_target_id:
++                return "123456"
++            if item is cfg.Notice_OneBot_merge_forward:
++                return True
++            return ""
++
++        class FakeResponse:
++            def json(self):
++                return {"status": "ok", "retcode": 0}
++
++        calls = []
++
++        def fake_post(url=None, json=None, headers=None, timeout=None):
++            calls.append(url)
++            return FakeResponse()
++
++        with patch("app.utils.notice.cfg.get", side_effect=fake_get), patch(
++            "app.utils.notice.requests.post", side_effect=fake_post
++        ):
++            result = notice_module.onebot.send(message)
++
++        self.assertEqual(NoticeErrorCode.SUCCESS, result)
++        self.assertEqual(["http://127.0.0.1:5700/send_private_forward_msg"], calls)
++
+ 
+ if __name__ == "__main__":
+     unittest.main()
