@@ -201,11 +201,43 @@ def install_agent():
 #         print("Warning: Open.bat not found in project root. Skipping.")
 
 
+def install_release_notes(version: str):
+    """把本次构建的更新日志写进 install/release_notes/<项目名>/<版本>.md，
+
+    MFW 前端「更新日志」按钮读的就是这个路径；发布包自带一份，
+    新下载/手动覆盖安装的用户也能直接看到本次更新内容。
+    """
+    import subprocess
+
+    try:
+        with open(install_path / "interface.json", "r", encoding="utf-8") as f:
+            name = (jsonc.load(f).get("name") or "MAA_bbb").strip()
+    except Exception:
+        name = "MAA_bbb"
+
+    lines = []
+    try:
+        out = subprocess.check_output(
+            ["git", "log", "-n", "30", "--pretty=- %s"],
+            cwd=str(working_dir),
+            stderr=subprocess.DEVNULL,
+        ).decode("utf-8", errors="replace")
+        lines = [line.strip() for line in out.splitlines() if line.strip()]
+    except Exception:
+        lines = []
+
+    body = "\n".join(lines) if lines else "- 本次更新"
+    notes_dir = install_path / "release_notes" / name
+    notes_dir.mkdir(parents=True, exist_ok=True)
+    (notes_dir / f"{version}.md").write_text(f"# {version}\n\n{body}\n", encoding="utf-8")
+
+
 if __name__ == "__main__":
     install_deps()
     install_resource()
     install_chores()
     install_agent()
+    install_release_notes(version)
     # install_open_bat()  # ✅ 新增这一行
 
     # 在当前构建平台上生成 hash（跨平台字节/换行差异会导致不一致）
