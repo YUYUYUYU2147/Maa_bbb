@@ -544,7 +544,8 @@ jobs:
     steps:
       - uses: actions/download-artifact@v8
         with:
-          path: assets
+          name: Maa_bbb-win-x86_64
+          path: assets/Maa_bbb-win-x86_64
 
       - run: |
           set -euo pipefail
