@@ -2,7 +2,7 @@ name: install
 
 # 依赖版本号：留空使用最新版，或指定如 "v4.6.0"
 env:
-  MFWCFA_VERSION: "v4.10.9-mfw"   # 使用 YUYUYUYU2147/MFW-PyQt6 的定制构建（含 OneBot 合并转发 + 运行时长通知）
+  MFWCFA_VERSION: "v4.10.10-mfw"   # 使用 YUYUYUYU2147/MFW-PyQt6 的定制构建（含 OneBot 合并转发 + 运行时长通知）
   MAAFRAMEWORK_VERSION: ""   # MaaXYZ/MaaFramework 版本（install.py 需要 bin + share/MaaAgentBinary）
 
 on:
