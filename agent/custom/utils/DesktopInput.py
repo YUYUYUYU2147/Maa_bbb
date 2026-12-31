@@ -21,9 +21,19 @@ def _node(context, name):
         return None
 
 
+def _keyed(node):
+    """节点是否真的会发按键：纯键盘包把这两个节点覆盖成 DoNothing，
+    get_node_data 仍能查到节点，只看存在性会把「不需要 Alt」误判成「可按住 Alt」。"""
+    if not node:
+        return False
+    action = node.get("action") if isinstance(node, dict) else None
+    action_type = action.get("type") if isinstance(action, dict) else action
+    return action_type not in (None, "DoNothing")
+
+
 def available(context):
-    """只有桌面端资源包才注册这两个节点；安卓端返回 False。"""
-    return bool(_node(context, HOLD_NODE) and _node(context, RELEASE_NODE))
+    """只有桌面端资源包的键鼠节点才需要 Alt；安卓端与纯键盘包返回 False。"""
+    return _keyed(_node(context, HOLD_NODE)) and _keyed(_node(context, RELEASE_NODE))
 
 
 def hold(context):
