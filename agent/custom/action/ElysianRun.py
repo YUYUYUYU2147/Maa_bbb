@@ -150,7 +150,8 @@ class ElysianRun(CustomAction):
             return False
         # 「战斗中」模板在桌面端同样能命中（实测 0.94），命中即可确认还在战斗，
         # 不必再依赖血量 OCR——血量文本在低血量/特效遮挡时会读成没有斜杠的串。
-        if not self.hit("战斗逻辑-战斗中"):
+        in_battle = bool(self.hit("战斗逻辑-战斗中"))
+        if not in_battle:
             # 血量要允许个位数：浮生·渡尘之羽靠燃血作战，血量常被压到 1/13658，
             # 旧写法要求两侧至少两位，会把满屏战斗画面判成非战斗而转去找门。
             hud = bool(self.find(r"^\d{1,5}/\d{1,5}$", [296, 620, 165, 42])) or bool(
@@ -158,7 +159,10 @@ class ElysianRun(CustomAction):
             )
             if not hud:
                 return False
-        if self.hit("角色战斗-战后禁用"):
+        # 普攻键「禁用圈」在部分角色的战斗状态（蓄力/爆发/多波次）里也会出现，
+        # 实测真我·人之律者第二波战斗时该模板 0.80↑ 命中，若据此判战后会提前停手。
+        # 只有「战斗中」模板没命中时才用禁用态排除，命中时仍按战斗中处理。
+        if not in_battle and self.hit("角色战斗-战后禁用"):
             return False
         return True
 
