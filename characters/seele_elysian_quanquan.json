@@ -1,0 +1,117 @@
+{
+  "character": "死生之律者",
+  "variant": "elysian_quanquan",
+  "profile": {
+    "requires_signet": "安愈",
+    "opening": [
+      "support_1",
+      "support_2"
+    ],
+    "cycle": [
+      "attack",
+      "attack",
+      "attack",
+      "attack"
+    ],
+    "steps": [
+      {
+        "action": "weapon",
+        "repeat": 1,
+        "interval_ms": 300,
+        "once": true
+      },
+      {
+        "action": "attack",
+        "repeat": 8,
+        "interval_ms": 110
+      },
+      {
+        "action": "branch",
+        "repeat": 1,
+        "hold_ms": 900,
+        "interval_ms": 300
+      },
+      {
+        "action": "weapon",
+        "repeat": 1,
+        "interval_ms": 300
+      }
+    ],
+    "interval_ms": 120,
+    "support_interval_s": 30,
+    "elysian_support": true,
+    "ultimate": false,
+    "ultimate_fallback_interval_s": 10,
+    "star_ring": false,
+    "dodge": false,
+    "target_lock": false,
+    "movement": false,
+    "branch": false,
+    "hold_attack": false,
+    "conditional": [],
+    "signet_plan": {
+      "exclusive": [
+        "安愈"
+      ],
+      "cores": [
+        "黄金的咏叹",
+        "天慧之真言",
+        "空梦·空集·空我·空欢",
+        "鏖兵·鏖剪·鏖馘·鏖灭"
+      ],
+      "gates": [
+        "真我",
+        "黄金",
+        "天慧",
+        "空梦",
+        "鏖灭",
+        "浮生",
+        "繁星",
+        "螺旋",
+        "刹那",
+        "戒律",
+        "无限",
+        "旭光",
+        "救世"
+      ]
+    }
+  },
+  "touch_actions": {
+    "attack": [
+      1173,
+      615
+    ],
+    "weapon": [
+      1045,
+      512
+    ],
+    "support_1": [
+      1208,
+      147
+    ],
+    "support_2": [
+      1203,
+      285
+    ],
+    "elysian_support": [
+      938,
+      424
+    ],
+    "ultimate": [
+      1184,
+      466
+    ],
+    "star_ring": [
+      914,
+      565
+    ],
+    "dodge": [
+      1028,
+      649
+    ],
+    "jump": [
+      1069,
+      373
+    ]
+  }
+}

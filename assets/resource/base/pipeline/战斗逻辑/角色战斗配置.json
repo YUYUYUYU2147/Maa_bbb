@@ -134,6 +134,28 @@
         "timeout": 3000,
         "next": ["角色战斗-愈生佑翎-澈愿"]
     },
+    "角色战斗-死生之律者-安愈": {
+        "recognition": "OCR",
+        "roi": [296, 620, 165, 42],
+        "expected": ["[1-9][0-9]*/[1-9][0-9]*"],
+        "only_rec": true,
+        "action": {
+            "type": "Custom",
+            "param": {
+                "custom_action": "CharacterCombat",
+                "custom_action_param": {
+                    "character": "死生之律者",
+                    "variant": "elysian_quanquan",
+                    "confirmed_signet": "安愈"
+                }
+            }
+        },
+        "pre_delay": 0,
+        "post_delay": 0,
+        "rate_limit": 100,
+        "timeout": 3000,
+        "next": ["角色战斗-死生之律者-安愈"]
+    },
     "角色战斗-真我·人之律者-初见+初念": {
         "recognition": "OCR",
         "roi": [296, 620, 165, 42],

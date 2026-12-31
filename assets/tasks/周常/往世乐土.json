@@ -124,6 +124,14 @@
                     }
                 },
                 {
+                    "name": "死生之律者",
+                    "pipeline_override": {
+                        "乐土关内-角色配置": {
+                            "enabled": true
+                        }
+                    }
+                },
+                {
                     "name": "真我·人之律者",
                     "pipeline_override": {
                         "乐土关内-角色配置": {
@@ -217,6 +225,24 @@
                                     "custom_action_param": {
                                         "character": "天命难逃",
                                         "variant": "elysian_zhouliu"
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "往世乐土-深层序列-死生之律者-安愈",
+                    "label": "死生之律者-转圈圈（安愈）",
+                    "pipeline_override": {
+                        "乐土关内-角色配置": {
+                            "action": {
+                                "type": "Custom",
+                                "param": {
+                                    "custom_action": "ElysianConfigure",
+                                    "custom_action_param": {
+                                        "character": "死生之律者",
+                                        "variant": "elysian_quanquan"
                                     }
                                 }
                             }
