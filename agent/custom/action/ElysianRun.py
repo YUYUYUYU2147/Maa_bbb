@@ -178,21 +178,32 @@ class ElysianRun(CustomAction):
                 return item
         return None
 
-    def click(self, x, y, delay=0.45):
+    def _post_click(self, x, y):
+        return (
+            self.context.tasker.controller.post_click(int(x), int(y))
+            .wait()
+            .succeeded
+        )
+
+    def click(self, x, y, delay=0.45, alt_retry=False):
         if self.stopped():
             return False
         # 桌面端键鼠方案下游戏不主动唤出光标，PostMessage 形式的点击对 3D 场景 HUD
         # （如左上角暂停键）无效；与 swipe 保持一致，先按住 Alt 再点，安卓端恒为 False。
         held = DesktopInput.hold(self.context)
         try:
-            if (
-                not self.context.tasker.controller.post_click(int(x), int(y))
-                .wait()
-                .succeeded
-            ):
+            ok = self._post_click(x, y)
+            if ok and alt_retry and held:
+                # 桌面端鼠标光标被 Alt 唤出后，PostMessage 的点击常先“消耗”在
+                # 唤出/聚焦上而没有触发按钮：同一坐标再补点一次（不松开 Alt）。
+                self.stop_event.wait(0.15)
+                ok = self._post_click(x, y)
+            if not ok:
                 raise RunHalt("触摸点击失败，已停止")
         finally:
             DesktopInput.release(self.context, held)
+        if self.stopped():
+            return False
         self.stop_event.wait(delay)
         return True
 
@@ -653,7 +664,7 @@ class ElysianRun(CustomAction):
             self.enter_failure_reads = 0
             if self.final_clear:
                 self.final_gate_clicked = True
-            self.click(*point, 1.2)
+            self.click(*point, 1.2, alt_retry=True)
             self.progress_at = time.monotonic()
             return
         if self.nav_steps >= 40:
@@ -984,7 +995,7 @@ class ElysianRun(CustomAction):
         self.enter_pending = None
         self.enter_failure_reads = 0
         self.phase("暂停恢复门前交互", "多次前往无效，暂停后继续战斗再尝试")
-        self.click(43, 36, 0.5)
+        self.click(43, 36, 0.5, alt_retry=True)
 
     def recover_gate_pause(self):
         if self.gate_recovery_phase is None:
