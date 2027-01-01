@@ -3,6 +3,14 @@
         "post_delay": 0,
         "pre_delay": 0,
         "rate_limit": 0,
+        // 任务一开始就记录当天起始水晶：之前挂在「成功进入游戏主菜单」上，
+        // 游戏已启动 / 启动任务被跳过时该节点不命中，导致「初始水晶」沿用旧值、
+        // 收益恒为 0。移到入口节点后，只要「崩坏三 启动！」被执行就会记一次。
+        "action": "Custom",
+        "custom_action": "Notice",
+        "custom_action_param": {
+            "action": "set_crystal"
+        },
         "next": [
             "[JumpBack]模拟器包名游戏启动",
             "启动并进入游戏"
